@@ -3,6 +3,8 @@ upload + offsets, token resolution, the hook entrypoint, watch, and the
 settings.json hook install/uninstall."""
 
 import json
+import logging
+import os
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -119,6 +121,29 @@ def test_resolve_token_from_file(tmp_path, monkeypatch):
     tok.write_text("tk_file\n", encoding="utf-8")
     monkeypatch.setenv("MONKAI_TRACE_TOKEN_FILE", str(tok))
     assert resolve_token() == "tk_file"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes only")
+def test_resolve_token_warns_when_file_readable_by_others(tmp_path, monkeypatch, caplog):
+    tok = tmp_path / "tok"
+    tok.write_text("tk_file\n", encoding="utf-8")
+    tok.chmod(0o644)
+    monkeypatch.setenv("MONKAI_TRACE_TOKEN_FILE", str(tok))
+    with caplog.at_level(logging.WARNING, logger="monkai_trace.integrations.claude_code"):
+        assert resolve_token() == "tk_file"
+    assert "chmod 600" in caplog.text
+    assert "tk_file" not in caplog.text
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes only")
+def test_resolve_token_no_warning_when_file_private(tmp_path, monkeypatch, caplog):
+    tok = tmp_path / "tok"
+    tok.write_text("tk_file\n", encoding="utf-8")
+    tok.chmod(0o600)
+    monkeypatch.setenv("MONKAI_TRACE_TOKEN_FILE", str(tok))
+    with caplog.at_level(logging.WARNING, logger="monkai_trace.integrations.claude_code"):
+        assert resolve_token() == "tk_file"
+    assert "chmod 600" not in caplog.text
 
 
 def test_resolve_token_none_when_no_env_no_file():
