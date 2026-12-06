@@ -700,6 +700,12 @@ def resolve_token() -> Optional[str]:
     ).expanduser()
     if token_file.exists():
         try:
+            if os.name == "posix" and token_file.stat().st_mode & 0o077:
+                logger.warning(
+                    "Token file %s is readable by other users; run: chmod 600 %s",
+                    token_file,
+                    token_file,
+                )
             value = token_file.read_text(encoding="utf-8").strip()
             if value:
                 return value
