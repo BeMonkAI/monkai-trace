@@ -1,12 +1,21 @@
 """OpenAI Agents framework integration for MonkAI"""
 
+import asyncio
 import json
 import logging
+import re
 import uuid
 from typing import Any, Optional, Dict, List
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
+
+# Default chunk_size of MonkAIClient.upload_records_batch; maps a failure chunk_index back to records.
+_UPLOAD_CHUNK_SIZE = 100
+# ponytail: fixed cap on records kept for retry; make it a constructor arg if anyone needs to tune it.
+_MAX_RETRY_RECORDS = 1000
+# A 4xx answer (bad namespace, validation) fails again on retry, so those records are dropped.
+_PERMANENT_ERROR = re.compile(r"^4\d\d\b")
 
 try:
     from agents import RunHooks, Agent, Tool
@@ -21,6 +30,7 @@ except ImportError:
     RunContextWrapper = Any
 
 from ..client import MonkAIClient
+from ..exceptions import MonkAIRecordDiscardedError
 from ..models import ConversationRecord, Message, Transfer, TokenUsage
 from ..session_manager import SessionManager, PersistentSessionManager
 from functools import wraps
@@ -803,43 +813,79 @@ class MonkAIRunHooks(RunHooks):
         return {"arguments": None, "result": None}
     
     async def _flush_batch(self):
-        """Upload batched records"""
+        """Upload batched records without blocking the event loop.
+
+        The sync client (HTTP + backoff sleeps) runs in a worker thread. The buffer
+        is swapped out before the upload, so records appended meanwhile are kept.
+        Chunks that failed with a transient error go back to the buffer for the next
+        flush; chunks rejected with a 4xx are dropped and logged as lost.
+        """
         if not self._batch_buffer:
             return
-        
+
+        records, self._batch_buffer = self._batch_buffer, []
+        loop = asyncio.get_running_loop()
         try:
-            result = self.client.upload_records_batch(self._batch_buffer)
-            failures = result.get('failures') or []
-            if failures:
-                lost = result.get('total_records', len(self._batch_buffer)) - result['total_inserted']
-                for failure in failures:
-                    error = failure.get('error', '')
-                    hint = ""
-                    if "unregistered_namespace" in error:
-                        hint = (
-                            f" Register namespace '{self.namespace}' in the MonkAI Hub panel "
-                            "(or POST /namespace/register) before sending traces."
-                        )
-                    logger.warning(
-                        f"Upload of chunk {failure.get('chunk_index')} failed "
-                        f"for namespace '{self.namespace}': {error}.{hint}"
-                    )
-                logger.warning(f"Uploaded {result['total_inserted']} records; {lost} records lost")
+            result = await loop.run_in_executor(None, self.client.upload_records_batch, records)
+        except MonkAIRecordDiscardedError:
+            # strict-dedup: the server already processed these records, a retry would loop
+            logger.exception("Upload reported discarded records")
+            return
+        except Exception:
+            logger.exception(f"Upload of {len(records)} records failed; kept for retry")
+            self._requeue(records)
+            return
+
+        failures = result.get('failures') or []
+        if not failures:
+            logger.info(f"Uploaded {result['total_inserted']} records")
+            return
+
+        retry: List[ConversationRecord] = []
+        lost = 0
+        for failure in failures:
+            error = failure.get('error', '')
+            index = failure.get('chunk_index', 0)
+            chunk = records[index * _UPLOAD_CHUNK_SIZE:(index + 1) * _UPLOAD_CHUNK_SIZE]
+            hint = ""
+            if "unregistered_namespace" in error:
+                hint = (
+                    f" Register namespace '{self.namespace}' in the MonkAI Hub panel "
+                    "(or POST /namespace/register) before sending traces."
+                )
+            logger.warning(
+                f"Upload of chunk {index} failed "
+                f"for namespace '{self.namespace}': {error}.{hint}"
+            )
+            if _PERMANENT_ERROR.match(error):
+                lost += len(chunk)
             else:
-                logger.info(f"Uploaded {result['total_inserted']} records")
-            self._batch_buffer.clear()
-        except Exception as e:
-            logger.error(f"Upload failed: {e}")
-    
+                retry.extend(chunk)
+        if lost:
+            logger.warning(f"Uploaded {result['total_inserted']} records; {lost} records lost")
+        if retry:
+            logger.warning(
+                f"Uploaded {result['total_inserted']} records; "
+                f"{len(retry)} records kept for retry on the next flush"
+            )
+            self._requeue(retry)
+
+    def _requeue(self, records: List[ConversationRecord]) -> None:
+        """Put failed records back in front of the buffer, keeping at most _MAX_RETRY_RECORDS."""
+        self._batch_buffer[:0] = records
+        overflow = len(self._batch_buffer) - _MAX_RETRY_RECORDS
+        if overflow > 0:
+            del self._batch_buffer[:overflow]
+            logger.warning(f"Retry buffer full; {overflow} oldest records lost")
+
     def __del__(self):
-        """Flush remaining batch on cleanup"""
-        if self._batch_buffer:
-            import asyncio
-            try:
-                asyncio.create_task(self._flush_batch())
-            except Exception:
-                pass
-    
+        """Warn about records that were never flushed (no I/O at garbage collection)."""
+        if getattr(self, '_batch_buffer', None):
+            logger.warning(
+                f"{len(self._batch_buffer)} buffered records were not uploaded; "
+                "call `await hooks.flush()` after your agent run"
+            )
+
     def _capture_internal_tools_from_result(self, result: Any, agent_name: str) -> None:
         """
         Capture internal tools from the complete RunResult object.
