@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **OpenAI Agents: async flush no longer blocks the event loop or drops records**: `MonkAIRunHooks` uploads in a worker thread, keeps records appended during the upload, and puts chunks that failed with a transient error back in the buffer for the next flush (capped at 1000 records). Chunks rejected with a 4xx are still dropped and logged as lost. `__del__` no longer schedules an upload: it warns to call `await hooks.flush()`. (#72)
+
 ## [0.13.1] - 2026-10-28
 
 ### Fixed
