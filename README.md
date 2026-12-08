@@ -3,7 +3,7 @@
 Official Python client for [MonkAI](https://monkai.ai) - Monitor, analyze, and optimize your AI agents.
 
 [![PyPI version](https://badge.fury.io/py/monkai-trace.svg)](https://pypi.org/project/monkai-trace/)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 > 📖 **REST API reference**: [trace-docs.monkai.com.br](https://trace-docs.monkai.com.br) — interactive ReDoc with curl/Node/Python samples per endpoint *(also at [bemonkai.github.io/monkai-trace](https://bemonkai.github.io/monkai-trace/))*
@@ -423,7 +423,7 @@ pytest tests/ -x -q
 
 ## Requirements
 
-- Python 3.8+
+- Python 3.10+
 - `requests` >= 2.32.2
 - `pydantic` >= 2.0.0
 - `aiohttp` (optional, for `AsyncMonkAIClient`)
