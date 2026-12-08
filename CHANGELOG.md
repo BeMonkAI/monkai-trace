@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Python 3.10+ required**: `requires-python` is now `>=3.10` (was `>=3.8`), matching the CI test matrix (3.10, 3.12, 3.13). Python 3.8 and 3.9 are end of life and were never tested. Classifiers now list 3.10 to 3.13, and ruff, black and mypy targets follow. Pin `monkai-trace<0.14` to stay on 3.8/3.9. (#75)
+
 ## [0.13.1] - 2026-10-28
 
 ### Fixed
