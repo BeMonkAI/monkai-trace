@@ -61,6 +61,16 @@ The function is plain Web Standards (Request/Response/fetch), so it
 also runs under Deno or Cloudflare Workers with a 5-line wrapper if
 you ever need to test it outside the Vercel runtime.
 
+Unit tests (Node >= 23.6, no dependencies; CI job `proxy-test`):
+
+```bash
+cd vercel-proxy && npm test
+```
+
+Upstream failures come back as JSON with a `request_id`: network
+errors as `502 upstream_unavailable`, no response within 20 s as
+`504 upstream_timeout`.
+
 ## Deploy
 
 Production deploys happen automatically when this directory changes

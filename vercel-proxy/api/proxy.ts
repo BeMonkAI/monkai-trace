@@ -22,6 +22,8 @@ export const config = {
 const UPSTREAM_BASE =
   "https://lpvbvnqrozlwalnkvrgk.supabase.co/functions/v1/monkai-api";
 const TRACE_PREFIX = "/trace";
+// Vercel Edge must start the response within 25 s; fail first with a JSON 504.
+const UPSTREAM_TIMEOUT_MS = 20_000;
 
 export default async function handler(req: Request): Promise<Response> {
   const url = new URL(req.url);
@@ -56,12 +58,21 @@ export default async function handler(req: Request): Promise<Response> {
   proxiedHeaders.set("x-forwarded-proto", url.protocol.replace(":", ""));
 
   const bodylessMethod = req.method === "GET" || req.method === "HEAD";
-  const upstream = await fetch(target, {
-    method: req.method,
-    headers: proxiedHeaders,
-    body: bodylessMethod ? undefined : req.body,
-    redirect: "manual",
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(target, {
+      method: req.method,
+      headers: proxiedHeaders,
+      body: bodylessMethod ? undefined : req.body,
+      redirect: "manual",
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === "TimeoutError") {
+      return jsonError(504, "upstream_timeout", "The MonkAI Trace API did not respond in time.");
+    }
+    return jsonError(502, "upstream_unavailable", "The MonkAI Trace API is unreachable.");
+  }
 
   // Stream the upstream body and pass status/headers through unchanged.
   return new Response(upstream.body, {
