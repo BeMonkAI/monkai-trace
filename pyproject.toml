@@ -78,6 +78,15 @@ target-version = ["py38", "py39", "py310", "py311"]
 line-length = 100
 target-version = "py38"
 
+[tool.ruff.lint]
+# Explicit: ruff is unpinned and its default rule set grows between releases,
+# which would turn the blocking CI step red without any change in this repo.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# Legacy unused/late imports; remove this entry together with the cleanup (#73).
+"monkai_trace/integrations/*" = ["E402", "F401"]
+
 [tool.mypy]
 python_version = "3.8"
 warn_return_any = true
