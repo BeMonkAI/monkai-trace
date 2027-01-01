@@ -2,9 +2,12 @@
 
 import time
 import logging
-from typing import Optional, Dict
+from typing import TYPE_CHECKING, Optional, Dict
 from threading import Lock, Thread, Event
-from datetime import datetime, timedelta
+from datetime import datetime
+
+if TYPE_CHECKING:
+    from .client import MonkAIClient
 
 logger = logging.getLogger(__name__)
 

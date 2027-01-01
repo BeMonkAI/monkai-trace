@@ -10,7 +10,6 @@ from pathlib import Path
 
 from .models import ConversationRecord, LogEntry
 from .exceptions import (
-    MonkAIAnonymizerNotReady,
     MonkAIAPIError,
     MonkAIValidationError,
     MonkAIAuthError,

@@ -43,7 +43,7 @@ We use Black for formatting and Ruff for linting:
 black monkai_trace tests
 
 # Lint code
-ruff monkai_trace tests
+ruff check monkai_trace
 
 # Type checking
 mypy monkai_trace

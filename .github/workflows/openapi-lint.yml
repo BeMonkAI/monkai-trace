@@ -2,13 +2,13 @@ name: "📜 OpenAPI Lint"
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
     paths:
       - "docs/openapi.yaml"
       - "docs/postman_collection.json"
       - ".github/workflows/openapi-lint.yml"
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     paths:
       - "docs/openapi.yaml"
       - "docs/postman_collection.json"

@@ -6,14 +6,12 @@ import logging
 import requests
 from typing import Any, List, Optional, Union, Dict
 from pathlib import Path
-from .models import ConversationRecord, LogEntry, TokenUsage
+from .models import ConversationRecord, LogEntry
 from .file_handlers import FileHandler
 from .anonymizer import BaselineAnonymizer, RulesClient
 from .exceptions import (
-    MonkAIAnonymizerNotReady,
     MonkAIAuthError,
     MonkAIValidationError,
-    MonkAIServerError,
     MonkAINetworkError,
     MonkAIAPIError,
     MonkAIRecordDiscardedError,
@@ -507,7 +505,7 @@ class MonkAIClient:
     def _upload_logs_chunk(self, logs: List[LogEntry]) -> Dict:
         """Internal: Upload chunk of logs"""
         url = f"{self.base_url}/logs/upload"
-        data = {"logs": [l.to_api_format() for l in logs]}
+        data = {"logs": [log.to_api_format() for log in logs]}
         response = self._request_with_retry("POST", url, json=data)
         return response.json()
     
